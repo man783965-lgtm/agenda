@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mi Agenda Personal</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 20px; }
+        h1 { text-align: center; }
+        #contador { text-align: center; font-weight: bold; margin: 10px; }
+        #mensaje { text-align: center; margin: 10px; font-weight: bold; }
+        .actividad { 
+            margin: 10px 0; 
+            padding: 10px; 
+            background: #fff; 
+            border-radius: 5px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+        }
+        .pasada { background: #e0e0e0; color: #555; font-style: italic; }
+        .hoy { background: #d0e7ff; border-left: 5px solid #007bff; font-weight: bold; }
+        .futura { background: #d9fcd9; border-left: 5px solid #28a745; }
+        .editada { background: #fff3cd; border-left: 5px solid #ffc107; transition: background 2s ease; }
+        input, button { margin: 5px; padding: 8px; }
+        #lista, #pasadas { margin-top: 20px; }
+        .btnEliminar { background: red; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+        .btnEditar { background: orange; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; margin-left: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Mi Agenda Personal</h1>
+    <div id="contador"></div>
+    <div id="mensaje"></div>
+    <div>
+        <input type="text" id="actividad" placeholder="Nombre de la actividad">
+        <input type="date" id="fecha">
+        <input type="time" id="horaInicio">
+        <input type="time" id="horaFin">
+        <button onclick="agregarActividad()">Agregar</button>
+        <button onclick="guardarEdicion()" style="display:none;" id="btnGuardar">Guardar cambios</button>
+    </div>
+    <h2>Actividades pendientes</h2>
+    <div id="lista"></div>
+    <h2>Actividades pasadas</h2>
+    <div id="pasadas"></div>
+
+    <script>
+        let actividades = JSON.parse(localStorage.getItem("actividades")) || [];
+        let editIndex = null;
+
+        if (Notification.permission !== "granted") {
+            Notification.requestPermission();
+        }
+
+        function actualizarContador() {
+            let hoy = new Date().toISOString().split("T")[0];
+            let pendientesHoy = actividades.filter(a => a.fecha === hoy).length;
+            let pendientesFuturas = actividades.filter(a => a.fecha > hoy).length;
+            let pasadas = actividades.filter(a => a.fecha < hoy).length;
+
+            document.getElementById("contador").innerText = 
+                "Hoy: " + pendientesHoy + " | Futuras: " + pendientesFuturas + " | Pasadas: " + pasadas;
+        }
+
+        function mostrarActividades() {
+            actividades.sort((a, b) => (a.fecha + a.inicio).localeCompare(b.fecha + b.inicio));
+            let lista = document.getElementById("lista");
+            let pasadasDiv = document.getElementById("pasadas");
+            lista.innerHTML = "";
+            pasadasDiv.innerHTML = "";
+
+            let hoy = new Date().toISOString().split("T")[0];
+
+            actividades.forEach((act, index) => {
+                let div = document.createElement("div");
+                div.className = "actividad";
+                div.innerHTML = act.nombre + " el " + act.fecha + " de " + act.inicio + " a " + act.fin +
+                                " <button class='btnEliminar' onclick='eliminarActividad(" + index + ")'>Eliminar</button>" +
+                                " <button class='btnEditar' onclick='editarActividad(" + index + ")'>Editar</button>";
+
+                if (act.fecha < hoy) {
+                    div.classList.add("pasada");
+                    pasadasDiv.appendChild(div);
+                } else if (act.fecha === hoy) {
+                    div.classList.add("hoy");
+                    lista.appendChild(div);
+                } else {
+                    div.classList.add("futura");
+                    lista.appendChild(div);
+                }
+
+                if (act.editada) {
+                    div.classList.add("editada");
+                    setTimeout(() => div.classList.remove("editada"), 3000);
+                    act.editada = false;
+                }
+            });
+            actualizarContador();
+        }
+
+        function agregarActividad() {
+            let act = document.getElementById("actividad").value;
+            let fecha = document.getElementById("fecha").value;
+            let inicio = document.getElementById("horaInicio").value;
+            let fin = document.getElementById("horaFin").value;
+
+            if (act && fecha && inicio && fin) {
+                actividades.push({ nombre: act, fecha: fecha, inicio: inicio, fin: fin });
+                localStorage.setItem("actividades", JSON.stringify(actividades));
+                mostrarActividades();
+                limpiarCampos();
+                mostrarMensaje("✅ Actividad agregada correctamente");
+            } else {
+                alert("Completa todos los campos");
+            }
+        }
+
+        function eliminarActividad(index) {
+            actividades.splice(index, 1);
+            localStorage.setItem("actividades", JSON.stringify(actividades));
+            mostrarActividades();
+            mostrarMensaje("❌ Actividad eliminada");
+        }
+
+        function editarActividad(index) {
+            let act = actividades[index];
+            document.getElementById("actividad").value = act.nombre;
+            document.getElementById("fecha").value = act.fecha;
+            document.getElementById("horaInicio").value = act.inicio;
+            document.getElementById("horaFin").value = act.fin;
+            editIndex = index;
+            document.getElementById("btnGuardar").style.display = "inline-block";
+        }
+
+        function guardarEdicion() {
+            if (editIndex !== null) {
+                actividades[editIndex] = {
+                    nombre: document.getElementById("actividad").value,
+                    fecha: document.getElementById("fecha").value,
+                    inicio: document.getElementById("horaInicio").value,
+                    fin: document.getElementById("horaFin").value,
+                    editada: true
+                };
+                localStorage.setItem("actividades", JSON.stringify(actividades));
+                mostrarActividades();
+                limpiarCampos();
+                editIndex = null;
+                document.getElementById("btnGuardar").style.display = "none";
+                mostrarMensaje("✏️ Actividad editada correctamente");
+            }
+        }
+
+        function limpiarCampos() {
+            document.getElementById("actividad").value = "";
+            document.getElementById("fecha").value = "";
+            document.getElementById("horaInicio").value = "";
+            document.getElementById("horaFin").value = "";
+        }
+
+        function mostrarMensaje(texto) {
+            let mensajeDiv = document.getElementById("mensaje");
+            mensajeDiv.innerText = texto;
+            mensajeDiv.style.color = "green";
+            setTimeout(() => mensajeDiv.innerText = "", 3000);
+        }
+
+        function revisarRecordatorios() {
+            let ahora = new Date();
+
+            actividades.forEach(act => {
+                let inicio = new Date(act.fecha + "T" + act.inicio);
+                let diferencia = (inicio - ahora) / 60000;
+
+                if (diferencia > 0 && diferencia <= 10) {
+                    if (Notification.permission === "granted") {
+                        new Notification("Recordatorio", {
+                            body: "La actividad '" + act.nombre + "' empieza a las " + act.inicio + " del " + act.fecha,
+                            icon: "https://cdn-icons-png.flaticon.com/512/1827/1827951.png"
+                        });
+                    }
+                }
+            });
+        }
+
+        setInterval(revisarRecordatorios, 60000);
+        window.onload = mostrarActividades;
+    </script>
+</body>
+</html>
